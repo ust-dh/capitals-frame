@@ -1,0 +1,452 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chang'an × Heian-kyō · Urban Morphology</title>
+<style>
+  :root{
+    --paper:#FFF4DC; --ink:#1b1712; --muted:#6f6456;
+    --line:#d6c7ab; --red:#a63328; --gold:#b0853a; --water:#cfdfe4;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%; margin:0}
+  body{
+    background:var(--paper); color:var(--ink);
+    user-select:none; -webkit-user-select:none;
+    font-family:"Iowan Old Style",Palatino,Georgia,"Times New Roman",serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{position:relative; height:100%; min-height:340px; overflow:hidden;
+    background:#FFF4DC;}
+  svg#plans{display:block; width:100%; height:100%; cursor:grab; touch-action:pan-y}
+  body.dragging svg#plans{cursor:grabbing}
+
+  .controls{position:absolute; right:12px; top:12px; z-index:6}
+  .chips{display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end}
+  .chip{
+    appearance:none; border:1px solid var(--line); background:rgba(255,249,235,.88); color:var(--muted);
+    font:inherit; font-size:11px; letter-spacing:.05em; padding:4px 9px; border-radius:999px; cursor:pointer;
+    transition:background .15s, color .15s, border-color .15s;
+  }
+  .chip[aria-pressed="true"]{background:var(--ink); color:#f8f2e4; border-color:var(--ink)}
+  .chip:hover{border-color:#b8a482}
+
+  .tip{
+    position:fixed; z-index:40; pointer-events:none; opacity:0; transform:translate(12px,12px);
+    background:rgba(27,23,18,.95); color:#f6efe0; border-radius:6px; padding:6px 9px;
+    font-size:11px; line-height:1.5; max-width:240px; transition:opacity .12s;
+    font-family:ui-sans-serif,system-ui,sans-serif; letter-spacing:.02em;
+  }
+  .tip.on{opacity:1}
+  .tip b{color:#fff; font-weight:600}
+  .tip .muted{color:#c8bcaa}
+
+  .info{
+    position:absolute; left:14px; bottom:14px; z-index:8; width:min(320px,calc(100% - 28px));
+    background:rgba(255,250,240,.97); border:1px solid var(--line); border-radius:8px;
+    box-shadow:0 14px 40px -28px rgba(30,20,10,.8); padding:11px 13px; display:none;
+  }
+  .info.on{display:block}
+  .info h3{margin:0 0 3px; font-size:12.5px; letter-spacing:.03em}
+  .info .sub{font-size:9.5px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; font-family:ui-sans-serif,system-ui,sans-serif}
+  .info p{margin:6px 0 0; font-size:11.5px; line-height:1.6; color:#3e372d}
+  .info .close{position:absolute; right:7px; top:5px; border:0; background:none; font-size:15px; color:var(--muted); cursor:pointer; line-height:1}
+  .info .pair{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; border-top:1px dashed var(--line); padding-top:7px}
+  .info .pair div{font-size:10.5px; line-height:1.5}
+  .info .pair .n{font-size:9px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; font-family:ui-sans-serif,system-ui,sans-serif}
+
+  .city-label{font-family:"Iowan Old Style",Palatino,Georgia,serif; fill:#241f18}
+  .city-sub{font-family:ui-sans-serif,system-ui,sans-serif; fill:#7a6e5e; letter-spacing:.16em}
+  .ward{fill:#e9d8b2; stroke:#bfa379; stroke-width:20; transition:fill .12s}
+  .ward.market{fill:#dfc48f}
+  .ward.ghost{fill:#f8f0dd; stroke:#dccfb2; stroke-dasharray:50 34; opacity:.95}
+  .ward.match{fill:#f6e0b8; stroke:#a63328; stroke-width:34}
+  .wall{fill:none; stroke:#3b342a; stroke-width:44}
+  .palace{fill:#dcc79b; stroke:#8d7346; stroke-width:22}
+  .axis{stroke:#8d7346; stroke-width:34; opacity:.7}
+  .gate{fill:var(--red); cursor:pointer}
+  .gate:hover{fill:#7d241c}
+  .water{fill:url(#hatch); stroke:#a9c2c8; stroke-width:18}
+  .label{font-family:"Iowan Old Style",Palatino,Georgia,serif; fill:#3a3228; paint-order:stroke; stroke:#FFF4DC; stroke-width:70; stroke-linejoin:round}
+  .label.red{fill:#a63328}
+  .gate-label{font-family:"Iowan Old Style",Palatino,Georgia,serif; fill:#7d241c; paint-order:stroke; stroke:#f6f1e5; stroke-width:60}
+  .scale-text{font-family:ui-sans-serif,system-ui,sans-serif; fill:#6f6456; letter-spacing:.06em}
+  .north{stroke:#6f6456; stroke-width:20; fill:none}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <svg id="plans" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Comparative plans of Chang'an and Heian-kyo"></svg>
+
+  <div class="controls">
+    <div class="chips" id="chips">
+      <button class="chip" data-layer="grid" aria-pressed="true">Grid</button>
+      <button class="chip" data-layer="wall" aria-pressed="true">Walls</button>
+      <button class="chip" data-layer="palace" aria-pressed="true">Palace</button>
+      <button class="chip" data-layer="terrain" aria-pressed="true">Terrain</button>
+      <button class="chip" data-layer="labels" aria-pressed="true">Labels</button>
+    </div>
+  </div>
+
+  <div class="info" id="info">
+    <button class="close" id="infoClose" aria-label="Close">×</button>
+    <h3 id="infoTitle"></h3>
+    <div class="sub" id="infoSub"></div>
+    <p id="infoBody"></p>
+    <div class="pair" id="infoPair"></div>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+(function () {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("plans");
+  const tip = document.getElementById("tip");
+  const info = document.getElementById("info");
+
+  // ---------- framing ----------
+  // MARGIN = empty space around the drawing, in metres. Bigger = more white space
+  // and a smaller drawing; smaller = a tighter crop and a larger drawing.
+  const MARGIN = 3800;
+  const BOUNDS = { x0: 900, y0: 830, x1: 17050, y1: 10530 };
+  svg.setAttribute("viewBox",
+    (BOUNDS.x0 - MARGIN) + " " + (BOUNDS.y0 - MARGIN) + " " +
+    (BOUNDS.x1 - BOUNDS.x0 + MARGIN * 2) + " " + (BOUNDS.y1 - BOUNDS.y0 + MARGIN * 2));
+
+  // ---------- model (all lengths in metres) ----------
+  const A = {
+    id: "changan", name: "Chang'an", en: "CHANG'AN", era: "Sui Daxing - Tang",
+    x: 900, y: 1150, w: 9721, h: 8651, cols: 9, rows: 12,
+    palace: { col: 3, row: 0, cols: 3, rows: 2 },
+    markets: [{ col: 1, row: 6 }, { col: 7, row: 6 }],
+    gates: [
+      { name: "Mingde Gate", en: "Mingde Gate", side: "S", desc: "South gate on the central axis, five passages wide, the ceremonial entrance of the city and the head of the same axis that runs to the palace.", pair: "Rajomon" },
+      { name: "Xuanwu Gate", en: "Xuanwu Gate", side: "N", desc: "North gate directly behind the palace; military in character, opening onto the imperial parkland.", pair: "None" }
+    ]
+  };
+  const B = {
+    id: "heian", name: "Heian-kyo", en: "HEIAN-KYO", era: "from 794",
+    x: 11750, y: 1750, w: 4500, h: 5350, cols: 8, rows: 8,
+    palace: { col: 3, row: 0, cols: 2, rows: 2 },
+    markets: [{ col: 1, row: 3 }, { col: 6, row: 3 }],
+    gates: [
+      { name: "Rajomon", en: "Rajomon", side: "S", desc: "The only gate with ceremonial status: a twin-tower gatehouse, burnt twice and never rebuilt after 980. The structure went; the rites held at its ruins did not.", pair: "Mingde Gate" }
+    ]
+  };
+
+  const cellW = (c) => c.w / c.cols;
+  const cellH = (c) => c.h / c.rows;
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  const defs = el("defs", {}, svg);
+  const pattern = el("pattern", { id: "hatch", width: "120", height: "120", patternTransform: "rotate(45)", patternUnits: "userSpaceOnUse" }, defs);
+  el("rect", { width: "120", height: "120", fill: "#e7eff1" }, pattern);
+  el("line", { x1: "0", y1: "0", x2: "0", y2: "120", stroke: "#a9c2c8", "stroke-width": "26" }, pattern);
+
+  // everything that pans lives inside this group
+  const vp = el("g", { id: "vp" }, svg);
+
+  const layers = {
+    terrain: el("g", {}, vp),
+    grid: el("g", {}, vp),
+    terrainTop: el("g", {}, vp),
+    palace: el("g", {}, vp),
+    wall: el("g", {}, vp),
+    labels: el("g", {}, vp)
+  };
+
+  // ---------- terrain ----------
+  const clipA = el("clipPath", { id: "clipA" }, defs);
+  el("rect", { x: A.x, y: A.y, width: A.w, height: A.h }, clipA);
+  const clipB = el("clipPath", { id: "clipB" }, defs);
+  el("rect", { x: B.x, y: B.y, width: B.w, height: B.h }, clipB);
+
+  // Chang'an: six loess ridges running roughly east-west, drawn as broad bands
+  for (let i = 0; i < 6; i++) {
+    const y = A.y + A.h * (0.13 + i * 0.138);
+    const d = `M${A.x - 200},${y} C${A.x + A.w * .22},${y - 150} ${A.x + A.w * .45},${y + 180} ${A.x + A.w * .68},${y - 80} S${A.x + A.w * .93},${y + 120} ${A.x + A.w + 200},${y - 40}`;
+    el("path", {
+      d: d, fill: "none",
+      stroke: i === 1 ? "#a63328" : "#b0853a",
+      "stroke-width": 170, "stroke-linecap": "round",
+      opacity: i === 1 ? 0.20 : 0.11,
+      "clip-path": "url(#clipA)"
+    }, layers.terrainTop);
+    if (i === 1) {
+      el("path", {
+        d: d, fill: "none", stroke: "#a63328", "stroke-width": 8, opacity: 0.55,
+        "clip-path": "url(#clipA)"
+      }, layers.terrainTop);
+    }
+  }
+
+  // Heian: marshland in the west (over the ward grid), river to the east
+  el("rect", { x: B.x, y: B.y, width: B.w * 0.5, height: B.h, class: "water", opacity: .75 }, layers.terrainTop);
+  el("path", {
+    d: `M${B.x + B.w + 420},${B.y - 260} C${B.x + B.w + 120},${B.y + B.h * 0.3} ${B.x + B.w + 700},${B.y + B.h * 0.62} ${B.x + B.w + 380},${B.y + B.h + 320}`,
+    fill: "none", stroke: "#a9c2c8", "stroke-width": 190, opacity: .75
+  }, layers.terrain);
+
+  // ---------- cities ----------
+  function buildCity(c) {
+    const cw = cellW(c), ch = cellH(c);
+    const cells = [];
+    for (let r = 0; r < c.rows; r++) {
+      for (let col = 0; col < c.cols; col++) {
+        const isMarket = c.markets.some((m) => m.col === col && m.row === r);
+        const ghost = c.id === "heian" && col < c.cols / 2;
+        cells.push(el("rect", {
+          x: c.x + col * cw, y: c.y + r * ch, width: cw, height: ch,
+          class: "ward" + (isMarket ? " market" : "") + (ghost ? " ghost" : ""),
+          "data-r": r, "data-col": col, "data-city": c.id
+        }, layers.grid));
+      }
+    }
+    el("rect", { x: c.x, y: c.y, width: c.w, height: c.h, class: "wall" }, layers.wall);
+    const p = c.palace;
+    el("rect", { x: c.x + p.col * cw, y: c.y + p.row * ch, width: p.cols * cw, height: p.rows * ch, class: "palace" }, layers.palace);
+    el("line", { x1: c.x + c.w / 2, y1: c.y, x2: c.x + c.w / 2, y2: c.y + c.h, class: "axis" }, layers.grid);
+    return cells;
+  }
+  const cellsA = buildCity(A);
+  const cellsB = buildCity(B);
+
+  function addGate(c, g) {
+    const x = c.x + c.w / 2, y = g.side === "S" ? c.y + c.h : c.y;
+    const dot = el("circle", { cx: x, cy: y, r: 95, class: "gate", "data-gate": g.name, "data-city": c.id }, layers.wall);
+    const label = el("text", {
+      x: x, y: g.side === "S" ? y + 300 : y - 190, "text-anchor": "middle",
+      class: "gate-label", "font-size": 165
+    }, layers.labels);
+    label.textContent = g.name;
+    return { dot, label, gate: g, city: c };
+  }
+  const gates = [];
+  A.gates.forEach((g) => gates.push(addGate(A, g)));
+  B.gates.forEach((g) => gates.push(addGate(B, g)));
+
+  // ---------- labels ----------
+  el("text", { x: A.x, y: A.y - 120, class: "city-label", "font-size": 290 }, layers.labels).textContent = "Chang'an";
+  el("text", { x: A.x + 1320, y: A.y - 120, class: "city-sub", "font-size": 150 }, layers.labels).textContent = "SUI DAXING - TANG";
+  el("text", { x: B.x, y: B.y - 120, class: "city-label", "font-size": 290 }, layers.labels).textContent = "Heian-kyo";
+  el("text", { x: B.x + 1480, y: B.y - 120, class: "city-sub", "font-size": 150 }, layers.labels).textContent = "FROM 794";
+
+  const pa = A.palace, pb = B.palace;
+  el("text", {
+    x: A.x + (pa.col + pa.cols / 2) * cellW(A), y: A.y + (pa.row + pa.rows / 2) * cellH(A) + 60,
+    "text-anchor": "middle", class: "label", "font-size": 300
+  }, layers.labels).textContent = "Taiji Palace";
+  el("text", {
+    x: B.x + (pb.col + pb.cols / 2) * cellW(B), y: B.y + (pb.row + pb.rows / 2) * cellH(B) + 50,
+    "text-anchor": "middle", class: "label", "font-size": 220
+  }, layers.labels).textContent = "Daidairi";
+  el("text", { x: A.x + A.w / 2 + 70, y: A.y + A.h * 0.60, class: "label", "font-size": 240 }, layers.labels).textContent = "Zhuque Avenue";
+  el("text", { x: B.x + B.w / 2 + 60, y: B.y + B.h * 0.60, class: "label", "font-size": 200 }, layers.labels).textContent = "Suzaku Avenue";
+  el("text", { x: A.x + A.w - 380, y: A.y + A.h * 0.268 - 200, "text-anchor": "end", class: "label red", "font-size": 200 }, layers.labels).textContent = "2nd yao: dragon in the field";
+  el("text", { x: B.x + B.w * 0.21, y: B.y + B.h * 0.52, "text-anchor": "middle", class: "label", "font-size": 200 }, layers.labels).textContent = "Western marshland";
+  el("text", { x: B.x + B.w + 420, y: B.y + B.h * 0.42, class: "label", "font-size": 190 }, layers.labels).textContent = "Kamo River";
+
+  // ---------- legend (inside the drawing, scales with it) ----------
+  const LEGEND = [
+    { t: "Ward / block", fill: "#e9d8b2", stroke: "#bfa379", w: 1750 },
+    { t: "Palace", fill: "#dcc79b", stroke: "#8d7346", w: 1200 },
+    { t: "Outer wall", fill: "none", stroke: "#3b342a", sw: 34, w: 1500 },
+    { t: "Loess ridge", fill: "#ddc9a6", stroke: "none", w: 1600 },
+    { t: "Marsh / river", fill: "url(#hatch)", stroke: "#a9c2c8", w: 1800 }
+  ];
+  let lx = A.x;
+  const ly = 10330;
+  LEGEND.forEach((it) => {
+    el("rect", { x: lx, y: ly, width: 120, height: 120, fill: it.fill, stroke: it.stroke || "none", "stroke-width": it.sw || 8 }, layers.labels);
+    const tx = el("text", { x: lx + 150, y: ly + 95, class: "scale-text", "font-size": 190 }, layers.labels);
+    tx.textContent = it.t;
+    lx += it.w;
+  });
+
+  // ---------- scale bar & north ----------
+  const barY = 10450, barX = B.x + 150, barLen = 2000;
+  el("line", { x1: barX, y1: barY, x2: barX + barLen, y2: barY, stroke: "#6f6456", "stroke-width": 26 }, layers.labels);
+  el("line", { x1: barX, y1: barY - 70, x2: barX, y2: barY + 70, stroke: "#6f6456", "stroke-width": 26 }, layers.labels);
+  el("line", { x1: barX + barLen, y1: barY - 70, x2: barX + barLen, y2: barY + 70, stroke: "#6f6456", "stroke-width": 26 }, layers.labels);
+  el("text", { x: barX + barLen / 2, y: barY - 130, "text-anchor": "middle", class: "scale-text", "font-size": 170 }, layers.labels).textContent = "2 km";
+
+  const nx = B.x - 320, ny = B.y - 40;
+  el("path", { d: `M${nx},${ny + 320} L${nx},${ny} M${nx},${ny} L${nx - 80},${ny + 130} M${nx},${ny} L${nx + 80},${ny + 130}`, class: "north" }, layers.labels);
+  el("text", { x: nx, y: ny - 60, "text-anchor": "middle", class: "scale-text", "font-size": 170 }, layers.labels).textContent = "N";
+
+  // ---------- tooltip ----------
+  function showTip(html, evt) {
+    tip.innerHTML = html;
+    tip.classList.add("on");
+    const pad = 14;
+    let x = evt.clientX + 14, y = evt.clientY + 14;
+    const r = tip.getBoundingClientRect();
+    if (x + r.width + pad > window.innerWidth) x = evt.clientX - r.width - 14;
+    if (y + r.height + pad > window.innerHeight) y = evt.clientY - r.height - 14;
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+  const hideTip = () => tip.classList.remove("on");
+
+  function zoneName(c, r, col) {
+    const rn = (r + 0.5) / c.rows, cn = (col + 0.5) / c.cols;
+    const vs = rn < 0.3 ? "north" : rn < 0.7 ? "central" : "south";
+    const hs = cn < 0.3 ? "west" : cn < 0.7 ? "centre" : "east";
+    return vs + " " + hs;
+  }
+  function counterpart(cells, c, from, r, col) {
+    const nr = Math.min(c.rows - 1, Math.floor(((r + 0.5) / from.rows) * c.rows));
+    const nc = Math.min(c.cols - 1, Math.floor(((col + 0.5) / from.cols) * c.cols));
+    return cells.find((x) => Number(x.dataset.r) === nr && Number(x.dataset.col) === nc);
+  }
+
+  function bindWard(cell, city, peers) {
+    const isA = city.id === "changan";
+    const otherCells = isA ? cellsB : cellsA;
+    const otherCity = isA ? B : A;
+    cell.addEventListener("mousemove", (e) => {
+      if (pan.moved) return;
+      const r = Number(cell.dataset.r), col = Number(cell.dataset.col);
+      const m = counterpart(otherCells, otherCity, city, r, col);
+      peers.forEach((x) => x.classList.remove("match"));
+      if (m) m.classList.add("match");
+      showTip(
+        "<b>" + city.name + "</b> · row " + (r + 1) + ", block " + (col + 1) + "<br>" +
+        '<span class="muted">' + zoneName(city, r, col) + " &rarr; " + otherCity.name + ", " + zoneName(otherCity, Number(m.dataset.r), Number(m.dataset.col)) + "</span>",
+        e
+      );
+    });
+    cell.addEventListener("mouseleave", () => {
+      peers.forEach((x) => x.classList.remove("match"));
+      hideTip();
+    });
+  }
+  cellsA.forEach((c) => bindWard(c, A, cellsA.concat(cellsB)));
+  cellsB.forEach((c) => bindWard(c, B, cellsA.concat(cellsB)));
+
+  // ---------- gates ----------
+  function openInfo(g) {
+    const city = g.city;
+    const otherName = g.gate.pair;
+    const otherCity = city.id === "changan" ? B : A;
+    document.getElementById("infoTitle").textContent = city.name + " · " + g.gate.name;
+    document.getElementById("infoSub").textContent = g.gate.en + " · " + city.en;
+    document.getElementById("infoBody").textContent = g.gate.desc;
+    document.getElementById("infoPair").innerHTML =
+      '<div><div class="n">Counterpart</div>' + (otherName === "None" ? "None" : otherName + "<br><span style=\"color:var(--muted)\">" + otherCity.name + "</span>") + "</div>" +
+      '<div><div class="n">Form</div>' + (city.id === "changan" ? "Three passages, on the palace axis" : "Twin gatehouse, the only gate") + "</div>";
+    info.classList.add("on");
+  }
+  gates.forEach((g) => g.dot.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (pan.moved) return;
+    openInfo(g);
+  }));
+  document.getElementById("infoClose").addEventListener("click", () => info.classList.remove("on"));
+  svg.addEventListener("click", () => { if (!pan.moved) info.classList.remove("on"); });
+
+  // ---------- layer chips ----------
+  document.getElementById("chips").addEventListener("click", (e) => {
+    const btn = e.target.closest(".chip");
+    if (!btn) return;
+    const on = btn.getAttribute("aria-pressed") === "true";
+    btn.setAttribute("aria-pressed", String(!on));
+    const name = btn.dataset.layer;
+    const targets = name === "terrain" ? [layers.terrain, layers.terrainTop] : [layers[name]];
+    targets.forEach((g) => { g.style.display = !on ? "" : "none"; });
+  });
+
+  // ---------- drag to pan (no zoom, clamped near centre) ----------
+  // PAN: how far the drawing may travel, as a fraction of the visible frame.
+  const PAN = { x: 0.10, y: 0.09 };
+  const pan = { x: 0, y: 0, scale: 1, maxX: 0, maxY: 0, moved: false };
+  const vb = svg.viewBox.baseVal;
+
+  function measure() {
+    const r = svg.getBoundingClientRect();
+    pan.scale = Math.min(r.width / vb.width, r.height / vb.height);
+    pan.maxX = (r.width * PAN.x) / pan.scale;
+    pan.maxY = (r.height * PAN.y) / pan.scale;
+  }
+
+  function applyPan() {
+    vp.setAttribute("transform", "translate(" + pan.x.toFixed(2) + "," + pan.y.toFixed(2) + ")");
+  }
+
+  let drag = null;
+  svg.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    drag = { sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y };
+    pan.moved = false;
+    try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  svg.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    // on touch, a vertical swipe belongs to the page, not to the drawing
+    if (e.pointerType === "touch" && !pan.moved &&
+        Math.abs(e.clientY - drag.sy) > Math.abs(e.clientX - drag.sx)) {
+      drag = null;
+      document.body.classList.remove("dragging");
+      return;
+    }
+    const dx = (e.clientX - drag.sx) / pan.scale;
+    const dy = (e.clientY - drag.sy) / pan.scale;
+    if (!pan.moved && Math.hypot(dx, dy) * pan.scale > 4) {
+      pan.moved = true;
+      document.body.classList.add("dragging");
+      hideTip();
+    }
+    if (!pan.moved) return;
+    pan.x = Math.max(-pan.maxX, Math.min(pan.maxX, drag.px + dx));
+    pan.y = Math.max(-pan.maxY, Math.min(pan.maxY, drag.py + dy));
+    applyPan();
+  });
+
+  function endDrag(e) {
+    if (!drag) return;
+    drag = null;
+    document.body.classList.remove("dragging");
+    try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+    setTimeout(() => { pan.moved = false; }, 0);
+  }
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+  svg.addEventListener("pointerleave", (e) => { if (drag) endDrag(e); });
+
+  // inside an iframe a wheel over the drawing would otherwise be swallowed:
+  // hand the delta to the host page
+  if (window.self !== window.top) {
+    svg.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      try { window.parent.postMessage({ type: "capitals-wheel", dy: e.deltaY }, "*"); } catch (_) {}
+    }, { passive: false });
+  }
+
+  window.addEventListener("resize", () => { measure(); applyPan(); });
+  measure();
+  applyPan();
+})();
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
