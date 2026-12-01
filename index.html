@@ -423,15 +423,6 @@
   svg.addEventListener("pointercancel", endDrag);
   svg.addEventListener("pointerleave", (e) => { if (drag) endDrag(e); });
 
-  // inside an iframe a wheel over the drawing would otherwise be swallowed:
-  // hand the delta to the host page
-  if (window.self !== window.top) {
-    svg.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      try { window.parent.postMessage({ type: "capitals-wheel", dy: e.deltaY }, "*"); } catch (_) {}
-    }, { passive: false });
-  }
-
   window.addEventListener("resize", () => { measure(); applyPan(); });
   measure();
   applyPan();
